@@ -1,5 +1,7 @@
 # Spreadsheet tidy
 
+[![Tests](https://github.com/Lewis-Allen-2001/spreadsheet-tidy/actions/workflows/tests.yml/badge.svg)](https://github.com/Lewis-Allen-2001/spreadsheet-tidy/actions/workflows/tests.yml)
+
 Clean up a messy spreadsheet in one command. Point it at a CSV or Excel export, and get back a tidy, sorted,
 de-duplicated Excel file, plus a list of every change it made and anything a person needs to check.
 
