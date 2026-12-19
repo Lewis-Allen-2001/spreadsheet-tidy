@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+*_tidy.xlsx
+*_tidy.csv
+.venv/
+venv/
+sample_output.xlsx
