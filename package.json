@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build_site.mjs && tsc -p web/tsconfig.app.json && tsc -p web/tsconfig.worker.json",
     "check": "tsc -p web/tsconfig.app.json --noEmit && tsc -p web/tsconfig.worker.json --noEmit",
-    "serve": "python -m http.server -d _site 8000"
+    "serve": "python -m http.server 8000 --bind 127.0.0.1 -d _site"
   },
   "devDependencies": {
     "typescript": "^7.1.2"
