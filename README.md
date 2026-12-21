@@ -14,14 +14,20 @@ histories, booking sheets.
 
 *Sample data is fictional: example.com emails and phone numbers from Ofcom's range for drama.*
 
-## Live demo
+## Use it in your browser
 
-**[Open the demo](https://lewis-allen-2001.github.io/spreadsheet-tidy/)** to watch it tidy a messy sample customer list
-in your browser. Load the sample, check the columns it found, choose how to sort and de-duplicate, then download the
-tidy workbook. The same Python code runs inside the browser with [Pyodide](https://pyodide.org).
+**[Open Spreadsheet tidy](https://lewis-allen-2001.github.io/spreadsheet-tidy/)**: drop in your own file or try the
+sample, check the columns, press Tidy, and download the result. There's nothing to install, and **your file never
+leaves your computer**: the same Python code runs inside your browser with [Pyodide](https://pyodide.org), so nothing
+is uploaded anywhere.
 
-The demo only works on the bundled sample: it's a showcase of what I build, not a public tool. If you'd like something
-like this for your own spreadsheets, [get in touch](https://lewis-allen-2001.github.io/portfolio/hire/).
+1. **Choose a spreadsheet:** drag it in, browse for your own, or try the sample (pick the sheet if there's more than one)
+2. **Check the columns:** each column's type (Email, UK phone, Date…) is guessed, and you can change any that's wrong
+3. **Choose how to tidy it:** sort order, how to spot repeated customers, and UK or US dates
+4. **Download** the tidy workbook, with anything that needs checking listed on screen
+
+The first visit takes around 10 seconds to load the Python engine; after that it's quick. Want something like this
+built around your own spreadsheets? [Get in touch](https://lewis-allen-2001.github.io/portfolio/hire/).
 
 ## What it fixes
 
@@ -111,11 +117,11 @@ CSV output, plus the functions the web page uses (preview, type overrides, frien
 
 ## The web version
 
-The demo lives in `web/` and is written in TypeScript (`web/src/`):
+The page lives in `web/` and is written in TypeScript (`web/src/`):
 
 - `app.ts` runs the page, `dom.ts` has small page helpers, and `engine.ts` talks to the worker.
-- `worker.ts` loads Pyodide in a background worker, so the page never freezes, and loads the sample file itself.
-- `engine.py` is the Python glue between the worker and `tidy.py`. It only ever reads the bundled sample.
+- `worker.ts` loads Pyodide in a background worker, so the page never freezes.
+- `engine.py` is the Python glue between the worker and `tidy.py`.
 - `messages.d.ts` types everything the page and the worker send each other, and what `tidy.py` sends back.
 - `openpyxl` isn't part of Pyodide, so its wheels are shipped in `web/wheels/`.
 
@@ -135,7 +141,7 @@ by hand from the Actions tab for now.
 
 ```
 tidy.py                  the tool (one file, easy to hand over), used by both the command line and the web page
-web/                     the in-browser demo (index.html, style.css, engine.py, wheels/, src/*.ts, tsconfig files)
+web/                     the in-browser version (index.html, style.css, engine.py, wheels/, src/*.ts, tsconfig files)
 scripts/build_site.mjs   copies the page into _site/ (npm run build also compiles the TypeScript)
 package.json             the web version's build and check scripts
 biome.json, .htmlvalidate.json, ruff.toml   lint settings

@@ -52,18 +52,23 @@ a { color: var(--hi) }
 .error { color: var(--err); font-weight: 600; margin: 12px 0 0 }
 .error:empty { display: none }
 
-/* The sample */
-.sample { border: 1px solid var(--line); border-radius: 12px; background: #fbfdfc; padding: clamp(20px, 4vw, 36px); text-align: center }
-.sample .actions { justify-content: center }
-.sample .hint { margin: 14px auto 0 }
-.sample-art { width: 120px; height: 84px; margin-bottom: 10px }
-.sample-art .sheet { fill: var(--card); stroke: var(--line); stroke-width: 2 }
-.sample-art .grid { stroke: var(--line); stroke-width: 2 }
-.sample-art .head { fill: var(--green) }
-.sample-art .flag { fill: var(--amber) }
-.sample-art .badge { fill: var(--green) }
-.sample-art .tick { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
-.sample-main { margin: 0 auto 16px }
+/* Drop zone */
+.drop { position: relative; border: 2px dashed var(--line); border-radius: 12px; background: #fbfdfc; padding: clamp(20px, 4vw, 36px); text-align: center; transition: border-color .15s, background .15s }
+.drop.over { border-color: var(--green); background: var(--mint) }
+.drop .actions { justify-content: center }
+.drop .hint { margin: 14px auto 0 }
+/* The real file input is hidden; show its focus on the "Choose your own file" button instead. */
+.drop:has(#file:focus-visible) label[for=file] { outline: 3px solid var(--focus); outline-offset: 2px }
+.drop-art { width: 120px; height: 84px; margin-bottom: 10px }
+.drop-art .sheet { fill: var(--card); stroke: var(--line); stroke-width: 2 }
+.drop-art .grid { stroke: var(--line); stroke-width: 2 }
+.drop-art .head { fill: var(--green) }
+.drop-art .flag { fill: var(--amber) }
+.drop-art .badge { fill: var(--green) }
+.drop-art .tick { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
+.drop-main { font-weight: 600; margin: 0 auto 12px }
+.file-name { font-weight: 700; margin: 14px auto 0 }
+.sheet-pick { margin-top: 16px; max-width: 320px }
 
 /* Buttons and fields */
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center }

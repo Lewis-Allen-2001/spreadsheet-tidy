@@ -9,7 +9,7 @@ export interface Column {
   type: ColumnType;
 }
 
-/** tidy.preview(): a first look at the sample. */
+/** tidy.preview(): a first look at the file. */
 export interface Preview {
   sheets: string[];
   header_row: number;
@@ -46,7 +46,18 @@ export interface Failure {
 export type PreviewResult = ({ ok: true } & Preview) | Failure;
 export type TidyResult = ({ ok: true } & TidySummary) | Failure;
 
-export interface TidyOptions {
+/** The file being tidied: the visitor's own, or the sample. Never leaves the browser. */
+export interface SpreadsheetFile {
+  name: string;
+  bytes: ArrayBuffer;
+}
+
+export interface PreviewOptions {
+  /** Which sheet of an Excel file; null for the first. */
+  sheet: string | null;
+}
+
+export interface TidyOptions extends PreviewOptions {
   /** Each entry is "Column:asc" or "Column:desc". */
   sort: string[];
   /** Column to spot repeated customers by; "" means only remove exact copies. */
@@ -58,7 +69,9 @@ export interface TidyOptions {
 
 // ---------------------------------------------------------------- page -> worker
 export type ToWorker =
-  { type: "init" } | { type: "preview"; id: number } | { type: "tidy"; id: number; options: TidyOptions };
+  | { type: "init" }
+  | { type: "preview"; id: number; file: SpreadsheetFile; options: PreviewOptions }
+  | { type: "tidy"; id: number; file: SpreadsheetFile; options: TidyOptions };
 
 // ---------------------------------------------------------------- worker -> page
 export type FromWorker =

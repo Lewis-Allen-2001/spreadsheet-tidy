@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spreadsheet tidy: live demo</title>
-<meta name="description" content="A live demo of the spreadsheet clean-up Lewis Allen builds for small businesses: watch a messy customer list get its names, emails, phone numbers, postcodes, dates and money fixed, duplicates removed and rows sorted.">
+<title>Spreadsheet tidy</title>
+<meta name="description" content="Clean up a messy spreadsheet in your browser: fix names, emails, UK phone numbers, postcodes, dates and money, remove duplicates and sort. Your file never leaves your computer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@105,700;105,800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -21,16 +21,16 @@
 
 <main class="wrap" id="main">
   <section class="intro">
-    <h1>Watch a messy spreadsheet get tidied in one go</h1>
-    <p>This is a live demo of the spreadsheet clean-up I build for small businesses. Load the sample customer list below: names, emails, UK phone numbers, postcodes, dates and £ amounts get fixed, duplicates are removed, and you get back a clean, sorted Excel file, with anything that needs a human highlighted.</p>
+    <h1>Tidy a messy spreadsheet in one go</h1>
+    <p>Drop in a customer list, order history or mailing list, or try the sample. Names, emails, UK phone numbers, postcodes, dates and £ amounts get fixed, duplicates are removed, and you get back a clean, sorted Excel file, with anything that needs a human highlighted.</p>
     <p class="engine" id="engine" role="status" aria-live="polite">Getting ready…</p>
   </section>
 
-  <!-- 1. The sample -->
+  <!-- 1. File -->
   <section class="step" aria-labelledby="s1">
-    <h2 id="s1"><span class="num" aria-hidden="true">1</span> Load the messy sample</h2>
-    <div class="sample">
-      <svg class="sample-art" viewBox="0 0 120 84" aria-hidden="true">
+    <h2 id="s1"><span class="num" aria-hidden="true">1</span> Choose a spreadsheet</h2>
+    <div class="drop" id="drop">
+      <svg class="drop-art" viewBox="0 0 120 84" aria-hidden="true">
         <rect x="6" y="6" width="84" height="66" rx="6" class="sheet"/>
         <path d="M6 22h84M6 36h84M6 50h84M34 6v66M62 6v66" class="grid"/>
         <rect x="6" y="6" width="84" height="16" rx="6" class="head"/>
@@ -38,12 +38,18 @@
         <circle cx="96" cy="62" r="18" class="badge"/>
         <path d="M88 62l6 6 11-12" class="tick"/>
       </svg>
-      <p class="sample-main">A made-up customer list with the usual problems: names in capitals, phone numbers and dates in different formats, typos in emails and the same customer entered twice.</p>
+      <p class="drop-main">Drag your file here, or</p>
       <div class="actions">
-        <button type="button" class="btn" id="load">Load the sample</button>
-        <a class="btn ghost" href="customers_messy.xlsx" download>Download the messy original</a>
+        <input type="file" id="file" accept=".xlsx,.xlsm,.csv,.txt" class="sr-only">
+        <label class="btn" for="file">Choose your own file</label>
+        <button type="button" class="btn ghost" id="sample">Try the sample</button>
       </div>
-      <p class="hint">This demo only works on this sample. Want the same for your own spreadsheets? <a href="https://lewis-allen-2001.github.io/portfolio/hire/">Get in touch</a>.</p>
+      <p class="hint">Excel (.xlsx) or CSV. Works best with one table per sheet. The sample is a made-up customer list with the usual problems (<a href="customers_messy.xlsx" download>download it</a> to see it before tidying).</p>
+      <p class="file-name" id="file-name" hidden></p>
+    </div>
+    <div class="field sheet-pick" id="sheet-pick" hidden>
+      <label for="sheet">Which sheet?</label>
+      <select id="sheet"></select>
     </div>
     <p class="error" id="error" role="alert"></p>
   </section>
@@ -52,7 +58,7 @@
   <section class="step" aria-labelledby="s2" id="step2" hidden>
     <h2 id="s2"><span class="num" aria-hidden="true">2</span> Check the columns</h2>
     <p class="hint" id="preview-note"></p>
-    <section class="scroll table-wrap" aria-label="Preview of the sample spreadsheet" tabindex="0">
+    <section class="scroll table-wrap" aria-label="Preview of your spreadsheet" tabindex="0">
       <table class="preview" id="preview"></table>
     </section>
   </section>
@@ -82,7 +88,7 @@
         <label class="radio"><input type="radio" name="dates" id="dates-us" value="us"> 4 March (US)</label>
       </fieldset>
     </div>
-    <button type="button" class="btn big" id="go">Tidy the sample</button>
+    <button type="button" class="btn big" id="go">Tidy the spreadsheet</button>
   </section>
 
   <!-- 4. Results -->
@@ -91,7 +97,7 @@
     <dl class="stats" id="stats"></dl>
     <div class="actions">
       <a class="btn big" id="download">Download tidy file</a>
-      <button type="button" class="btn ghost" id="again">Start again</button>
+      <button type="button" class="btn ghost" id="again">Tidy another file</button>
     </div>
     <p class="hint">The file has three sheets: <strong>Clean data</strong>, <strong>Changes</strong> (every edit, before and after) and <strong>Summary</strong>.</p>
     <div class="checks" id="checks"></div>

@@ -1,9 +1,9 @@
-// Spreadsheet tidy demo: shows the tidy engine working on a bundled sample file.
-// The Python runs in a worker (worker.ts), inside the visitor's browser.
+// Spreadsheet tidy: tidy your own spreadsheet, or try the sample.
+// The Python runs in a worker (worker.ts), inside the visitor's browser. Nothing is uploaded.
 
 import { $, esc, hide, options, prefersReducedMotion, show } from "./dom.js";
 import { Engine } from "./engine.js";
-import type { ColumnType, Preview, TidyOptions, TidySummary } from "./messages";
+import type { ColumnType, Preview, SpreadsheetFile, TidyOptions, TidySummary } from "./messages";
 
 const TYPE_LABELS: Record<ColumnType, string> = {
   text: "Text",
@@ -17,10 +17,15 @@ const TYPE_LABELS: Record<ColumnType, string> = {
 };
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const SAMPLE = "customers_messy.xlsx";
 
 // ---------------------------------------------------------------- elements
 const engineStatus = $("engine");
-const loadButton = $<HTMLButtonElement>("load");
+const fileInput = $<HTMLInputElement>("file");
+const sampleButton = $<HTMLButtonElement>("sample");
+const dropZone = $("drop");
+const fileName = $("file-name");
+const sheetSelect = $<HTMLSelectElement>("sheet");
 const errorBox = $("error");
 const previewNote = $("preview-note");
 const previewTable = $<HTMLTableElement>("preview");
@@ -32,6 +37,8 @@ const goButton = $<HTMLButtonElement>("go");
 const step4 = $("step4");
 const downloadLink = $<HTMLAnchorElement>("download");
 
+let file: SpreadsheetFile | null = null;
+let sheet: string | null = null;
 let preview: Preview | null = null;
 let downloadUrl: string | null = null;
 
@@ -64,23 +71,75 @@ async function busy<T>(button: HTMLButtonElement, label: string, work: () => Pro
   }
 }
 
-// ---------------------------------------------------------------- step 1: load the sample
-loadButton.addEventListener("click", async () => {
+// ---------------------------------------------------------------- step 1: choose a file
+async function useFile(name: string, bytes: ArrayBuffer): Promise<void> {
+  file = { name, bytes };
+  sheet = null;
+  preview = null;
   errorBox.textContent = "";
-  const result = await busy(loadButton, "Loading…", () => engine.preview());
+  hide("step2", "step3", "step4", "sheet-pick");
+  show("file-name");
+  fileName.textContent = `${name} (${Math.max(1, Math.round(bytes.byteLength / 1024))} KB)`;
+  await loadPreview();
+}
+
+async function loadPreview(): Promise<void> {
+  if (!file) return;
+  const shown = fileName.textContent;
+  fileName.textContent = `${file.name}: reading…`;
+  const result = await engine.preview(file, { sheet });
+  fileName.textContent = shown;
   if (!result.ok) return showError(result.error);
   preview = result;
+  sheet ??= result.sheets[0] ?? null;
+  renderSheets(result.sheets);
   renderPreview(result);
   renderOptions(result);
   show("step2", "step3");
-  $("step2").scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
+
+fileInput.addEventListener("change", async () => {
+  const chosen = fileInput.files?.[0];
+  if (chosen) await useFile(chosen.name, await chosen.arrayBuffer());
+});
+
+sampleButton.addEventListener("click", async () => {
+  const res = await busy(sampleButton, "Loading…", () => fetch(SAMPLE));
+  if (!res.ok) return showError("Couldn't load the sample file. Please try again.");
+  await useFile(SAMPLE, await res.arrayBuffer());
+});
+
+for (const type of ["dragenter", "dragover"] as const) {
+  dropZone.addEventListener(type, (e) => {
+    e.preventDefault();
+    dropZone.classList.add("over");
+  });
+}
+for (const type of ["dragleave", "drop"] as const) {
+  dropZone.addEventListener(type, () => dropZone.classList.remove("over"));
+}
+dropZone.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  const dropped = e.dataTransfer?.files[0];
+  if (dropped) await useFile(dropped.name, await dropped.arrayBuffer());
+});
+
+function renderSheets(sheets: string[]): void {
+  $("sheet-pick").hidden = sheets.length < 2;
+  sheetSelect.innerHTML = options(sheets, sheet ?? undefined);
+}
+
+sheetSelect.addEventListener("change", async () => {
+  sheet = sheetSelect.value;
+  hide("step4");
+  await loadPreview();
 });
 
 // ---------------------------------------------------------------- step 2: columns
 function renderPreview(p: Preview): void {
   previewNote.textContent =
     `Found ${p.columns.length} columns and ${p.row_count} rows (headings on row ${p.header_row}). ` +
-    "Here are the first few. Each column's type was guessed; try changing one to see what happens.";
+    "Here are the first few. If a column's type looks wrong, change it.";
 
   const typeOptions = (selected: ColumnType) =>
     Object.entries(TYPE_LABELS)
@@ -124,14 +183,17 @@ function renderOptions(p: Preview): void {
 }
 
 goButton.addEventListener("click", async () => {
+  if (!file) return;
+  const current = file;
   errorBox.textContent = "";
   const choices: TidyOptions = {
+    sheet,
     sort: [`${sortSelect.value}:${sortDir.value}`],
     dedupe_on: dedupeSelect.value,
     day_first: datesUk.checked,
     types: changedTypes(),
   };
-  const { result, xlsx } = await busy(goButton, "Tidying…", () => engine.tidy(choices));
+  const { result, xlsx } = await busy(goButton, "Tidying…", () => engine.tidy(current, choices));
   if (!result.ok) return showError(result.error);
   if (!xlsx) return showError("The tidy file didn't come back. Please try again.");
   renderResults(result, xlsx);
@@ -177,7 +239,9 @@ function renderResults(r: TidySummary, xlsx: ArrayBuffer): void {
 }
 
 $("again").addEventListener("click", () => {
-  hide("step2", "step3", "step4");
+  hide("step2", "step3", "step4", "file-name", "sheet-pick");
+  fileInput.value = "";
+  file = null;
   window.scrollTo({ top: 0 });
-  loadButton.focus();
+  fileInput.focus();
 });

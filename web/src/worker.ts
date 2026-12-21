@@ -1,5 +1,5 @@
 // Runs Python (tidy.py) inside the browser with Pyodide, off the main thread so the page never freezes.
-// It only ever works on the bundled sample file, which it loads itself.
+// Nothing is uploaded: the file goes from the page to this worker and back, all on the visitor's computer.
 
 import type { FromWorker, PreviewResult, TidyResult, ToWorker } from "./messages";
 
@@ -9,7 +9,6 @@ const PYODIDE_VERSION = "314.0.8";
 const PYODIDE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const WHEELS = ["wheels/et_xmlfile-2.0.0-py3-none-any.whl", "wheels/openpyxl-3.1.5-py2.py3-none-any.whl"];
 const PYTHON_FILES = ["tidy.py", "engine.py"];
-const SAMPLE = "customers_messy.xlsx";
 const HOME = "/home/pyodide";
 
 /** The small part of Pyodide's API this worker uses. */
@@ -20,7 +19,7 @@ interface Pyodide {
     writeFile(path: string, data: string | Uint8Array): void;
     readFile(path: string): Uint8Array;
   };
-  pyimport(name: "engine"): { run(action: string, optionsJson: string): string };
+  pyimport(name: "engine"): { run(action: string, name: string, optionsJson: string): string };
 }
 
 interface PyodideModule {
@@ -50,7 +49,6 @@ async function start(): Promise<Pyodide> {
 
   post({ type: "progress", text: "Almost ready…", step: 3 });
   for (const file of PYTHON_FILES) py.FS.writeFile(`${HOME}/${file}`, await (await download(file)).text());
-  py.FS.writeFile(`/tmp/${SAMPLE}`, new Uint8Array(await (await download(SAMPLE)).arrayBuffer()));
   py.runPython(`import sys; sys.path.insert(0, "${HOME}")`);
 
   post({ type: "ready" });
@@ -73,8 +71,9 @@ self.onmessage = async ({ data: msg }: MessageEvent<ToWorker>) => {
   }
   if (msg.type === "init") return;
 
-  const options = msg.type === "tidy" ? msg.options : {};
-  const result = JSON.parse(py.pyimport("engine").run(msg.type, JSON.stringify(options))) as PreviewResult | TidyResult;
+  py.FS.writeFile("/tmp/input", new Uint8Array(msg.file.bytes));
+  const json = py.pyimport("engine").run(msg.type, msg.file.name, JSON.stringify(msg.options));
+  const result = JSON.parse(json) as PreviewResult | TidyResult;
   if (msg.type === "tidy" && result.ok) {
     const xlsx = py.FS.readFile("/tmp/output.xlsx").slice().buffer; // a standalone copy we can hand over
     post({ type: "result", id: msg.id, result, xlsx }, [xlsx]);

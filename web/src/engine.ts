@@ -1,6 +1,6 @@
 // Talks to the worker that runs the Python, so the rest of the page can just `await engine.tidy(...)`.
 
-import type { FromWorker, PreviewResult, TidyOptions, TidyResult } from "./messages";
+import type { FromWorker, PreviewOptions, PreviewResult, SpreadsheetFile, TidyOptions, TidyResult } from "./messages";
 
 type Status = { state: "loading"; text: string } | { state: "ready" } | { state: "failed" };
 
@@ -37,21 +37,22 @@ export class Engine {
     this.worker.postMessage({ type: "init" });
   }
 
-  /** A first look at the sample: its columns, their guessed types and the first few rows. */
-  async preview(): Promise<PreviewResult> {
-    const { result } = await this.send({ type: "preview" });
+  /** A first look at a file: its sheets, columns, their guessed types and the first few rows. */
+  async preview(file: SpreadsheetFile, options: PreviewOptions): Promise<PreviewResult> {
+    const { result } = await this.send("preview", file, options);
     return result as PreviewResult;
   }
 
-  /** Tidies the sample. On success, `xlsx` is the tidy workbook. */
-  async tidy(options: TidyOptions): Promise<{ result: TidyResult; xlsx?: ArrayBuffer }> {
-    const { result, xlsx } = await this.send({ type: "tidy", options });
+  /** Tidies a file. On success, `xlsx` is the tidy workbook. */
+  async tidy(file: SpreadsheetFile, options: TidyOptions): Promise<{ result: TidyResult; xlsx?: ArrayBuffer }> {
+    const { result, xlsx } = await this.send("tidy", file, options);
     return { result: result as TidyResult, xlsx };
   }
 
-  private send(message: { type: "preview" } | { type: "tidy"; options: TidyOptions }): Promise<Reply> {
+  private send(type: "preview" | "tidy", file: SpreadsheetFile, options: PreviewOptions | TidyOptions): Promise<Reply> {
     const id = this.nextId++;
-    this.worker.postMessage({ ...message, id });
+    const bytes = file.bytes.slice(0); // the worker gets its own copy, so the page keeps the file for the next run
+    this.worker.postMessage({ type, id, file: { name: file.name, bytes }, options }, [bytes]);
     return new Promise((resolve) => this.waiting.set(id, resolve));
   }
 }
