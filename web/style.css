@@ -1,21 +1,20 @@
-/* Spreadsheet tidy: fresh spreadsheet green for actions, soft mint highlights, amber for "needs checking". */
+/* Spreadsheet tidy: a white page with a green header, green buttons and soft mint highlights, amber for "needs checking".
+   One look for everyone, including visitors whose device is in dark mode. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --green: #1d7a4f;                                /* buttons and step numbers (white text on it: 5.4:1) */
-  --mint: light-dark(#e6f4ec, #173a2a);            /* soft highlights */
+  --mint: #e6f4ec;            /* soft highlights */
   --amber: #ffc94d;
-  --amber-soft: light-dark(#fff1c2, #4a3a10);      /* "needs checking", matches the Excel file */
-  --bg: light-dark(#f6f8f7, #0f1714);
-  --card: light-dark(#ffffff, #16211c);
-  --ink: light-dark(#1c2420, #ecf3ef);
-  --muted: light-dark(#4f5d56, #aebdb5);
-  --line: light-dark(#d6e0da, #2a3a32);
-  --hi: light-dark(#16613e, #7fd3a6);              /* links and accents on the page */
-  --focus: light-dark(#0b4a2d, #ffd66b);
-  --err: light-dark(#b3122e, #ff9aad);
+  --amber-soft: #fff1c2;      /* "needs checking", matches the Excel file */
+  --bg: #ffffff;
+  --card: #ffffff;
+  --ink: #1c2420;
+  --muted: #4f5d56;
+  --line: #d6e0da;
+  --hi: #16613e;              /* links and accents on the page */
+  --focus: #0b4a2d;
+  --err: #b3122e;
 }
-:root[data-theme=light] { color-scheme: light }
-:root[data-theme=dark] { color-scheme: dark }
 * { box-sizing: border-box; min-width: 0 }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.55 "Public Sans", system-ui, sans-serif; overflow-x: clip }
 h1, h2 { font-family: "Archivo", system-ui, sans-serif; font-stretch: 105%; font-weight: 800; line-height: 1.1; margin: 0 0 .6em }
@@ -33,11 +32,10 @@ a { color: var(--hi) }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 
 /* Header */
-.top { background: var(--card); border-bottom: 1px solid var(--line) }
+.top { background: var(--green); color: #fff }
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 24px; min-height: 60px; padding-block: 10px }
-.logo { font-family: "Archivo", sans-serif; font-stretch: 105%; font-weight: 800; font-size: 1.25rem; margin: 0 }
-.logo { color: var(--hi) }
-.private { margin: 0; font-size: .9375rem; font-weight: 600; color: var(--hi); background: var(--mint); padding: 6px 12px; border-radius: 999px }
+.logo { font-family: "Archivo", sans-serif; font-stretch: 105%; font-weight: 800; font-size: 1.25rem; margin: 0; color: #fff }
+.private { margin: 0; font-size: .9375rem; font-weight: 600; color: #fff; background: #145a3a; padding: 6px 12px; border-radius: 999px }
 
 /* Intro */
 .intro { padding: clamp(28px, 5vw, 52px) 0 20px }
@@ -58,7 +56,7 @@ a { color: var(--hi) }
 
 /* Drop zone */
 .drop { position: relative; border: 2px dashed var(--line); border-radius: 12px; padding: clamp(20px, 4vw, 36px); text-align: center; transition: border-color .15s, background .15s }
-.drop { background: light-dark(#fbfdfc, #131d18) }
+.drop { background: #fbfdfc }
 .drop.over { border-color: var(--green); background: var(--mint) }
 .drop .actions { justify-content: center }
 .drop .hint { margin-inline: auto }
@@ -80,8 +78,6 @@ a { color: var(--hi) }
 .btn.ghost { background: transparent; color: var(--hi); border-color: var(--line) }
 .btn.big { min-height: 54px; padding: 0 28px; font-size: 1.0625rem; margin-top: 20px }
 .btn:disabled, .btn[aria-disabled=true] { opacity: .5; cursor: progress }
-:root[data-theme=dark] .btn:not(.ghost) { border-color: #3fb07a }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .btn:not(.ghost) { border-color: #3fb07a } }
 .field { display: grid; gap: 6px; align-content: start; border: 0; margin: 0; padding: 0 }
 .field > label, legend { font-weight: 700; font-size: .9375rem }
 legend { margin-bottom: 6px }
