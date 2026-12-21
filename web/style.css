@@ -27,8 +27,6 @@ a { color: var(--hi) }
 .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px; border: 0 !important; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px }
 [hidden] { display: none !important }
-/* The real file input is hidden; show its focus on the "Choose a file" button instead. */
-.drop:has(#file:focus-visible) label[for=file] { outline: 3px solid var(--focus); outline-offset: 2px }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 
 /* Header */
@@ -54,21 +52,18 @@ a { color: var(--hi) }
 .error { color: var(--err); font-weight: 600; margin: 12px 0 0 }
 .error:empty { display: none }
 
-/* Drop zone */
-.drop { position: relative; border: 2px dashed var(--line); border-radius: 12px; padding: clamp(20px, 4vw, 36px); text-align: center; transition: border-color .15s, background .15s }
-.drop { background: #fbfdfc }
-.drop.over { border-color: var(--green); background: var(--mint) }
-.drop .actions { justify-content: center }
-.drop .hint { margin-inline: auto }
-.drop-art { width: 120px; height: 84px; margin-bottom: 10px }
-.drop-art .sheet { fill: var(--card); stroke: var(--line); stroke-width: 2 }
-.drop-art .grid { stroke: var(--line); stroke-width: 2 }
-.drop-art .head { fill: var(--green) }
-.drop-art .flag { fill: var(--amber) }
-.drop-art .badge { fill: var(--green) }
-.drop-art .tick { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
-.drop-main { font-weight: 600; margin: 0 auto 12px }
-.file-name { font-weight: 700; margin: 14px auto 0 }
+/* The sample */
+.sample { border: 1px solid var(--line); border-radius: 12px; background: #fbfdfc; padding: clamp(20px, 4vw, 36px); text-align: center }
+.sample .actions { justify-content: center }
+.sample .hint { margin: 14px auto 0 }
+.sample-art { width: 120px; height: 84px; margin-bottom: 10px }
+.sample-art .sheet { fill: var(--card); stroke: var(--line); stroke-width: 2 }
+.sample-art .grid { stroke: var(--line); stroke-width: 2 }
+.sample-art .head { fill: var(--green) }
+.sample-art .flag { fill: var(--amber) }
+.sample-art .badge { fill: var(--green) }
+.sample-art .tick { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
+.sample-main { margin: 0 auto 16px }
 
 /* Buttons and fields */
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center }
@@ -81,13 +76,12 @@ a { color: var(--hi) }
 .field { display: grid; gap: 6px; align-content: start; border: 0; margin: 0; padding: 0 }
 .field > label, legend { font-weight: 700; font-size: .9375rem }
 legend { margin-bottom: 6px }
-select, input[type=file] { font: 1rem "Public Sans", sans-serif; min-height: 44px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); width: 100% }
+select { font: 1rem "Public Sans", sans-serif; min-height: 44px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); width: 100% }
 select:focus { border-color: var(--green) }
 .pair { display: grid; gap: 8px }
 .radio { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 500 }
 .radio input { width: 20px; height: 20px; accent-color: var(--green) }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 22px }
-.sheet-pick { margin-top: 16px; max-width: 320px }
 
 /* Preview table */
 .table-wrap { position: relative; border: 1px solid var(--line); border-radius: 10px; margin-top: 14px }
@@ -112,7 +106,7 @@ select:focus { border-color: var(--green) }
 @media (max-width: 600px) {
   .checks thead { display: none }
   .checks tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--line) }
-  .checks td { border: 0; padding: 2px 0 }
+  .checks td { border: 0; padding: 2px 0; overflow-wrap: anywhere }
   .checks td::before { content: attr(data-l) ": "; color: var(--muted) }
 }
 

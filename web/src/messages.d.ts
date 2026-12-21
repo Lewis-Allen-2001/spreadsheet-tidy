@@ -1,4 +1,4 @@
-// The messages the page (app.ts) and the worker (worker.ts) send each other, and what tidy.py sends back.
+// The messages the page and the worker send each other, and what tidy.py sends back (via web/engine.py).
 // Types only: nothing here ends up in the built site.
 
 /** The column types tidy.py understands. */
@@ -9,7 +9,7 @@ export interface Column {
   type: ColumnType;
 }
 
-/** tidy.preview(): a first look at the file. */
+/** tidy.preview(): a first look at the sample. */
 export interface Preview {
   sheets: string[];
   header_row: number;
@@ -38,16 +38,15 @@ export interface TidySummary {
   column_types: Record<string, ColumnType>;
 }
 
-export type Failure = { ok: false; error: string };
+export interface Failure {
+  ok: false;
+  error: string;
+}
+
 export type PreviewResult = ({ ok: true } & Preview) | Failure;
 export type TidyResult = ({ ok: true } & TidySummary) | Failure;
 
-export interface PreviewOptions {
-  sheet: string | null;
-}
-
 export interface TidyOptions {
-  sheet: string | null;
   /** Each entry is "Column:asc" or "Column:desc". */
   sort: string[];
   /** Column to spot repeated customers by; "" means only remove exact copies. */
@@ -59,14 +58,11 @@ export interface TidyOptions {
 
 // ---------------------------------------------------------------- page -> worker
 export type ToWorker =
-  | { type: "init" }
-  | { type: "preview"; id: number; name: string; bytes: ArrayBuffer; options: PreviewOptions }
-  | { type: "tidy"; id: number; name: string; bytes: ArrayBuffer; options: TidyOptions };
+  { type: "init" } | { type: "preview"; id: number } | { type: "tidy"; id: number; options: TidyOptions };
 
 // ---------------------------------------------------------------- worker -> page
 export type FromWorker =
   | { type: "progress"; text: string; step: number }
   | { type: "ready" }
-  | { type: "result"; id: number; result: PreviewResult | TidyResult; xlsx?: ArrayBuffer; detail?: string };
-
-export type ResultMessage = Extract<FromWorker, { type: "result" }>;
+  | { type: "failed"; detail: string }
+  | { type: "result"; id: number; result: PreviewResult | TidyResult; xlsx?: ArrayBuffer };

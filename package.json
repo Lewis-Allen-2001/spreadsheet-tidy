@@ -1,14 +1,19 @@
 {
   "name": "spreadsheet-tidy-web",
   "private": true,
-  "description": "The in-browser version of spreadsheet tidy (TypeScript, built into _site/).",
+  "description": "The in-browser demo of spreadsheet tidy (TypeScript, built into _site/).",
   "type": "module",
   "scripts": {
     "build": "node scripts/build_site.mjs && tsc -p web/tsconfig.app.json && tsc -p web/tsconfig.worker.json",
-    "check": "tsc -p web/tsconfig.app.json --noEmit && tsc -p web/tsconfig.worker.json --noEmit",
+    "check": "npm run typecheck && npm run lint",
+    "typecheck": "tsc -p web/tsconfig.app.json --noEmit && tsc -p web/tsconfig.worker.json --noEmit",
+    "lint": "biome check && html-validate web/index.html",
+    "format": "biome check --write",
     "serve": "python -m http.server 8000 --bind 127.0.0.1 -d _site"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "html-validate": "^11.30.0",
     "typescript": "^7.1.2"
   }
 }
