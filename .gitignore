@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 venv/
 sample_output.xlsx
+_site/
