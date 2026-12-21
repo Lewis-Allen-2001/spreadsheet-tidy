@@ -1,4 +1,4 @@
-// The messages the page (app.ts) and the worker (worker.ts) send each other, and what tidy.py sends back.
+// The messages the page and the worker send each other, and what tidy.py sends back (via web/engine.py).
 // Types only: nothing here ends up in the built site.
 
 /** The column types tidy.py understands. */
@@ -38,16 +38,26 @@ export interface TidySummary {
   column_types: Record<string, ColumnType>;
 }
 
-export type Failure = { ok: false; error: string };
+export interface Failure {
+  ok: false;
+  error: string;
+}
+
 export type PreviewResult = ({ ok: true } & Preview) | Failure;
 export type TidyResult = ({ ok: true } & TidySummary) | Failure;
 
+/** The file being tidied: the visitor's own, or the sample. Never leaves the browser. */
+export interface SpreadsheetFile {
+  name: string;
+  bytes: ArrayBuffer;
+}
+
 export interface PreviewOptions {
+  /** Which sheet of an Excel file; null for the first. */
   sheet: string | null;
 }
 
-export interface TidyOptions {
-  sheet: string | null;
+export interface TidyOptions extends PreviewOptions {
   /** Each entry is "Column:asc" or "Column:desc". */
   sort: string[];
   /** Column to spot repeated customers by; "" means only remove exact copies. */
@@ -60,13 +70,12 @@ export interface TidyOptions {
 // ---------------------------------------------------------------- page -> worker
 export type ToWorker =
   | { type: "init" }
-  | { type: "preview"; id: number; name: string; bytes: ArrayBuffer; options: PreviewOptions }
-  | { type: "tidy"; id: number; name: string; bytes: ArrayBuffer; options: TidyOptions };
+  | { type: "preview"; id: number; file: SpreadsheetFile; options: PreviewOptions }
+  | { type: "tidy"; id: number; file: SpreadsheetFile; options: TidyOptions };
 
 // ---------------------------------------------------------------- worker -> page
 export type FromWorker =
   | { type: "progress"; text: string; step: number }
   | { type: "ready" }
-  | { type: "result"; id: number; result: PreviewResult | TidyResult; xlsx?: ArrayBuffer; detail?: string };
-
-export type ResultMessage = Extract<FromWorker, { type: "result" }>;
+  | { type: "failed"; detail: string }
+  | { type: "result"; id: number; result: PreviewResult | TidyResult; xlsx?: ArrayBuffer };

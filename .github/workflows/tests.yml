@@ -1,4 +1,4 @@
-# Runs the Python tests on Windows and Linux, and checks the web version's TypeScript, every time you push or open a pull request.
+# Runs the Python tests on Windows and Linux, lints the Python, and checks the web version's TypeScript and HTML, every time you push or open a pull request.
 name: Tests
 
 on:
@@ -32,5 +32,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Type-check and build the web version
+      - name: Type-check, lint and build the web version
         run: npm run check && npm run build
+
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run ruff check .
+      - run: pipx run ruff format --check .

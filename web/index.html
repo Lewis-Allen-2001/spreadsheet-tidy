@@ -22,13 +22,13 @@
 <main class="wrap" id="main">
   <section class="intro">
     <h1>Tidy a messy spreadsheet in one go</h1>
-    <p>Drop in a customer list, order history or mailing list. Names, emails, UK phone numbers, postcodes, dates and £ amounts get fixed, duplicates are removed, and you get back a clean, sorted Excel file, with anything that needs a human highlighted.</p>
+    <p>Drop in a customer list, order history or mailing list, or try the sample. Names, emails, UK phone numbers, postcodes, dates and £ amounts get fixed, duplicates are removed, and you get back a clean, sorted Excel file, with anything that needs a human highlighted.</p>
     <p class="engine" id="engine" role="status" aria-live="polite">Getting ready…</p>
   </section>
 
   <!-- 1. File -->
   <section class="step" aria-labelledby="s1">
-    <h2 id="s1"><span class="num" aria-hidden="true">1</span> Choose your spreadsheet</h2>
+    <h2 id="s1"><span class="num" aria-hidden="true">1</span> Choose a spreadsheet</h2>
     <div class="drop" id="drop">
       <svg class="drop-art" viewBox="0 0 120 84" aria-hidden="true">
         <rect x="6" y="6" width="84" height="66" rx="6" class="sheet"/>
@@ -38,29 +38,29 @@
         <circle cx="96" cy="62" r="18" class="badge"/>
         <path d="M88 62l6 6 11-12" class="tick"/>
       </svg>
-      <p class="drop-main">Drag a file here, or</p>
+      <p class="drop-main">Drag your file here, or</p>
       <div class="actions">
         <input type="file" id="file" accept=".xlsx,.xlsm,.csv,.txt" class="sr-only">
-        <label class="btn" for="file">Choose a file</label>
-        <button type="button" class="btn ghost" id="sample">Try a sample file</button>
+        <label class="btn" for="file">Choose your own file</label>
+        <button type="button" class="btn ghost" id="sample">Try the sample</button>
       </div>
-      <p class="hint">Excel (.xlsx) or CSV. Works best with one table per sheet.</p>
+      <p class="hint">Excel (.xlsx) or CSV. Works best with one table per sheet. The sample is a made-up customer list with the usual problems (<a href="customers_messy.xlsx" download>download it</a> to see it before tidying).</p>
       <p class="file-name" id="file-name" hidden></p>
     </div>
     <div class="field sheet-pick" id="sheet-pick" hidden>
       <label for="sheet">Which sheet?</label>
       <select id="sheet"></select>
     </div>
-    <p class="error" id="file-error" role="alert"></p>
+    <p class="error" id="error" role="alert"></p>
   </section>
 
   <!-- 2. Columns -->
   <section class="step" aria-labelledby="s2" id="step2" hidden>
     <h2 id="s2"><span class="num" aria-hidden="true">2</span> Check the columns</h2>
     <p class="hint" id="preview-note"></p>
-    <div class="scroll table-wrap" role="region" aria-label="Preview of your spreadsheet" tabindex="0">
+    <section class="scroll table-wrap" aria-label="Preview of your spreadsheet" tabindex="0">
       <table class="preview" id="preview"></table>
-    </div>
+    </section>
   </section>
 
   <!-- 3. Options -->
@@ -88,26 +88,26 @@
         <label class="radio"><input type="radio" name="dates" id="dates-us" value="us"> 4 March (US)</label>
       </fieldset>
     </div>
-    <button type="button" class="btn big" id="go">Tidy my spreadsheet</button>
+    <button type="button" class="btn big" id="go">Tidy the spreadsheet</button>
   </section>
 
   <!-- 4. Results -->
   <section class="step results" aria-labelledby="s4" id="step4" hidden tabindex="-1">
-    <h2 id="s4"><span class="num" aria-hidden="true">4</span> Your tidy spreadsheet</h2>
+    <h2 id="s4"><span class="num" aria-hidden="true">4</span> The tidy spreadsheet</h2>
     <dl class="stats" id="stats"></dl>
     <div class="actions">
-      <a class="btn big" id="download" download>Download tidy file</a>
+      <a class="btn big" id="download">Download tidy file</a>
       <button type="button" class="btn ghost" id="again">Tidy another file</button>
     </div>
     <p class="hint">The file has three sheets: <strong>Clean data</strong>, <strong>Changes</strong> (every edit, before and after) and <strong>Summary</strong>.</p>
-    <div id="checks"></div>
+    <div class="checks" id="checks"></div>
   </section>
 </main>
 
 <footer class="foot">
   <div class="wrap">
     <p>Made by <a href="https://lewis-allen-2001.github.io/portfolio/">Lewis Allen</a>. Need something like this built around your own spreadsheets? <a href="https://lewis-allen-2001.github.io/portfolio/hire/">Get in touch</a>.</p>
-    <p>Open source on <a href="https://github.com/Lewis-Allen-2001/spreadsheet-tidy">GitHub</a>. Runs Python in your browser with <a href="https://pyodide.org">Pyodide</a>.</p>
+    <p>Code on <a href="https://github.com/Lewis-Allen-2001/spreadsheet-tidy">GitHub</a>. Runs Python in your browser with <a href="https://pyodide.org">Pyodide</a>.</p>
   </div>
 </footer>
 

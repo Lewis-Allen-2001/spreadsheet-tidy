@@ -1,25 +1,11 @@
-// Spreadsheet tidy: the page. The Python work happens in worker.ts, inside this browser.
+// Spreadsheet tidy: tidy your own spreadsheet, or try the sample.
+// The Python runs in a worker (worker.ts), inside the visitor's browser. Nothing is uploaded.
 
-import type {
-  ColumnType,
-  FromWorker,
-  Preview,
-  PreviewOptions,
-  PreviewResult,
-  ResultMessage,
-  TidyOptions,
-  TidyResult,
-  TidySummary,
-} from "./messages";
+import { $, esc, hide, options, prefersReducedMotion, show } from "./dom.js";
+import { Engine } from "./engine.js";
+import type { ColumnType, Preview, SpreadsheetFile, TidyOptions, TidySummary } from "./messages";
 
-/** Finds an element on the page by id, typed as the kind of element it is. */
-function $<T extends HTMLElement = HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`The page is missing #${id}`);
-  return el as T;
-}
-
-const TYPES: Record<ColumnType, string> = {
+const TYPE_LABELS: Record<ColumnType, string> = {
   text: "Text",
   name: "Name",
   email: "Email",
@@ -30,246 +16,232 @@ const TYPES: Record<ColumnType, string> = {
   yesno: "Yes / no",
 };
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const esc = (s: unknown): string => String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const SAMPLE = "customers_messy.xlsx";
 
-// ---------------------------------------------------------------- state
-interface State {
-  bytes: ArrayBuffer | null;
-  name: string;
-  sheet: string | null;
-  preview: Preview | null;
-  download: string | null;
+// ---------------------------------------------------------------- elements
+const engineStatus = $("engine");
+const fileInput = $<HTMLInputElement>("file");
+const sampleButton = $<HTMLButtonElement>("sample");
+const dropZone = $("drop");
+const fileName = $("file-name");
+const sheetSelect = $<HTMLSelectElement>("sheet");
+const errorBox = $("error");
+const previewNote = $("preview-note");
+const previewTable = $<HTMLTableElement>("preview");
+const sortSelect = $<HTMLSelectElement>("sort");
+const sortDir = $<HTMLSelectElement>("sort-dir");
+const dedupeSelect = $<HTMLSelectElement>("dedupe");
+const datesUk = $<HTMLInputElement>("dates-uk");
+const goButton = $<HTMLButtonElement>("go");
+const step4 = $("step4");
+const downloadLink = $<HTMLAnchorElement>("download");
+
+let file: SpreadsheetFile | null = null;
+let sheet: string | null = null;
+let preview: Preview | null = null;
+let downloadUrl: string | null = null;
+
+// ---------------------------------------------------------------- engine
+const engine = new Engine((status) => {
+  engineStatus.className = `engine ${status.state === "ready" ? "ok" : status.state === "failed" ? "bad" : ""}`;
+  engineStatus.textContent =
+    status.state === "loading"
+      ? status.text
+      : status.state === "ready"
+        ? "Ready. Everything runs in your browser."
+        : "Couldn't load. Check your connection and try again.";
+});
+
+function showError(message: string): void {
+  errorBox.textContent = message;
+  errorBox.scrollIntoView({ block: "center" });
 }
 
-const state: State = { bytes: null, name: "", sheet: null, preview: null, download: null };
-
-// ---------------------------------------------------------------- worker
-const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
-const waiting = new Map<number, (msg: ResultMessage) => void>();
-let nextId = 1;
-
-worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
-  switch (data.type) {
-    case "progress":
-      return setEngine(`${data.text} (step ${data.step} of 3, only slow the first time)`);
-    case "ready":
-      return setEngine("Ready. Everything runs on your computer.", "ok");
-    case "result":
-      if (!data.result.ok && data.detail) setEngine("Couldn't load. Check your connection and try again.", "bad");
-      waiting.get(data.id)?.(data);
-      waiting.delete(data.id);
+/** Shows a "working" label on a button while `work` runs. */
+async function busy<T>(button: HTMLButtonElement, label: string, work: () => Promise<T>): Promise<T> {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  try {
+    return await work();
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
   }
-};
-worker.postMessage({ type: "init" });
-
-function ask(type: "preview", options: PreviewOptions): Promise<{ result: PreviewResult }>;
-function ask(type: "tidy", options: TidyOptions): Promise<{ result: TidyResult; xlsx?: ArrayBuffer }>;
-function ask(
-  type: "preview" | "tidy",
-  options: PreviewOptions | TidyOptions,
-): Promise<{ result: PreviewResult | TidyResult; xlsx?: ArrayBuffer }> {
-  if (!state.bytes) return Promise.reject(new Error("No file chosen yet"));
-  const id = nextId++;
-  const bytes = state.bytes.slice(0); // the worker gets its own copy
-  worker.postMessage({ type, id, name: state.name, options, bytes }, [bytes]);
-  return new Promise((resolve) => waiting.set(id, resolve));
 }
 
-function setEngine(text: string, cls = ""): void {
-  $("engine").textContent = text;
-  $("engine").className = "engine " + cls;
-}
-
-function show(...ids: string[]): void {
-  for (const id of ids) $(id).hidden = false;
-}
-
-function hide(...ids: string[]): void {
-  for (const id of ids) $(id).hidden = true;
-}
-
+// ---------------------------------------------------------------- step 1: choose a file
 async function useFile(name: string, bytes: ArrayBuffer): Promise<void> {
-  Object.assign(state, { bytes, name, sheet: null, preview: null });
-  $("file-error").textContent = "";
-  show("file-name");
-  $("file-name").textContent = `${name} (${(bytes.byteLength / 1024).toFixed(0)} KB)`;
+  file = { name, bytes };
+  sheet = null;
+  preview = null;
+  errorBox.textContent = "";
   hide("step2", "step3", "step4", "sheet-pick");
+  show("file-name");
+  fileName.textContent = `${name} (${Math.max(1, Math.round(bytes.byteLength / 1024))} KB)`;
   await loadPreview();
 }
 
 async function loadPreview(): Promise<void> {
-  $("file-name").textContent = `${state.name}: reading…`;
-  const { result } = await ask("preview", { sheet: state.sheet });
-  $("file-name").textContent = state.name;
-  if (!result.ok) {
-    $("file-error").textContent = result.error;
-    return;
-  }
-  state.preview = result;
+  if (!file) return;
+  const shown = fileName.textContent;
+  fileName.textContent = `${file.name}: reading…`;
+  const result = await engine.preview(file, { sheet });
+  fileName.textContent = shown;
+  if (!result.ok) return showError(result.error);
+  preview = result;
+  sheet ??= result.sheets[0] ?? null;
   renderSheets(result.sheets);
   renderPreview(result);
   renderOptions(result);
   show("step2", "step3");
 }
 
-// ---------------------------------------------------------------- step 1: file
-const fileInput = $<HTMLInputElement>("file");
-
 fileInput.addEventListener("change", async () => {
-  const f = fileInput.files?.[0];
-  if (f) await useFile(f.name, await f.arrayBuffer());
+  const chosen = fileInput.files?.[0];
+  if (chosen) await useFile(chosen.name, await chosen.arrayBuffer());
 });
 
-$("sample").addEventListener("click", async () => {
-  const res = await fetch("customers_messy.xlsx");
-  await useFile("customers_messy.xlsx", await res.arrayBuffer());
+sampleButton.addEventListener("click", async () => {
+  const res = await busy(sampleButton, "Loading…", () => fetch(SAMPLE));
+  if (!res.ok) return showError("Couldn't load the sample file. Please try again.");
+  await useFile(SAMPLE, await res.arrayBuffer());
 });
 
-const drop = $("drop");
-for (const ev of ["dragenter", "dragover"] as const) {
-  drop.addEventListener(ev, (e) => {
+for (const type of ["dragenter", "dragover"] as const) {
+  dropZone.addEventListener(type, (e) => {
     e.preventDefault();
-    drop.classList.add("over");
+    dropZone.classList.add("over");
   });
 }
-for (const ev of ["dragleave", "drop"] as const) drop.addEventListener(ev, () => drop.classList.remove("over"));
-drop.addEventListener("drop", async (e) => {
+for (const type of ["dragleave", "drop"] as const) {
+  dropZone.addEventListener(type, () => dropZone.classList.remove("over"));
+}
+dropZone.addEventListener("drop", async (e) => {
   e.preventDefault();
-  const f = e.dataTransfer?.files[0];
-  if (f) await useFile(f.name, await f.arrayBuffer());
+  const dropped = e.dataTransfer?.files[0];
+  if (dropped) await useFile(dropped.name, await dropped.arrayBuffer());
 });
-
-const sheetSelect = $<HTMLSelectElement>("sheet");
 
 function renderSheets(sheets: string[]): void {
   $("sheet-pick").hidden = sheets.length < 2;
-  sheetSelect.innerHTML = sheets.map((s) => `<option${s === state.sheet ? " selected" : ""}>${esc(s)}</option>`).join("");
+  sheetSelect.innerHTML = options(sheets, sheet ?? undefined);
 }
 
 sheetSelect.addEventListener("change", async () => {
-  state.sheet = sheetSelect.value;
+  sheet = sheetSelect.value;
+  hide("step4");
   await loadPreview();
 });
 
 // ---------------------------------------------------------------- step 2: columns
-const previewTable = $<HTMLTableElement>("preview");
-
 function renderPreview(p: Preview): void {
-  $("preview-note").textContent =
+  previewNote.textContent =
     `Found ${p.columns.length} columns and ${p.row_count} rows (headings on row ${p.header_row}). ` +
     "Here are the first few. If a column's type looks wrong, change it.";
-  const options = (selected: ColumnType) =>
-    Object.entries(TYPES)
-      .map(([k, label]) => `<option value="${k}"${k === selected ? " selected" : ""}>${label}</option>`)
+
+  const typeOptions = (selected: ColumnType) =>
+    Object.entries(TYPE_LABELS)
+      .map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`)
       .join("");
   const head = p.columns
     .map(
       (c, i) => `
-    <th scope="col"><span>${esc(c.name)}</span>
-      <label class="sr-only" for="type-${i}">Type of the ${esc(c.name)} column</label>
-      <select id="type-${i}" data-col="${esc(c.name)}">${options(c.type)}</select>
-    </th>`,
+      <th scope="col"><span>${esc(c.name)}</span>
+        <label class="sr-only" for="type-${i}">Type of the ${esc(c.name)} column</label>
+        <select id="type-${i}" data-col="${esc(c.name)}">${typeOptions(c.type)}</select>
+      </th>`,
     )
     .join("");
-  const body = p.rows.map((r) => `<tr>${r.map((v) => `<td title="${esc(v)}">${esc(v)}</td>`).join("")}</tr>`).join("");
+  const body = p.rows
+    .map((row) => `<tr>${row.map((v) => `<td title="${esc(v)}">${esc(v)}</td>`).join("")}</tr>`)
+    .join("");
   previewTable.innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body}</tbody>`;
 }
 
-/** Only the column types the person changed from tidy.py's guess. */
-function chosenTypes(): Record<string, ColumnType> {
-  const types: Record<string, ColumnType> = {};
-  for (const sel of previewTable.querySelectorAll<HTMLSelectElement>("select")) {
-    const col = sel.dataset.col ?? "";
-    const guessed = state.preview?.columns.find((c) => c.name === col)?.type;
-    if (sel.value !== guessed) types[col] = sel.value as ColumnType;
+/** Only the column types the person changed from the guess. */
+function changedTypes(): Record<string, ColumnType> {
+  const changed: Record<string, ColumnType> = {};
+  for (const select of previewTable.querySelectorAll<HTMLSelectElement>("select")) {
+    const column = select.dataset.col ?? "";
+    const guessed = preview?.columns.find((c) => c.name === column)?.type;
+    if (select.value !== guessed) changed[column] = select.value as ColumnType;
   }
-  return types;
+  return changed;
 }
 
 // ---------------------------------------------------------------- step 3: options
-const sortSelect = $<HTMLSelectElement>("sort");
-const sortDir = $<HTMLSelectElement>("sort-dir");
-const dedupeSelect = $<HTMLSelectElement>("dedupe");
-const datesUk = $<HTMLInputElement>("dates-uk");
-const goButton = $<HTMLButtonElement>("go");
-
 function renderOptions(p: Preview): void {
   const names = p.columns.map((c) => c.name);
   const surname =
     names.find((n) => /^(last name|surname)$/i.test(n)) ?? p.columns.find((c) => c.type === "name")?.name ?? names[0];
-  sortSelect.innerHTML = names.map((n) => `<option${n === surname ? " selected" : ""}>${esc(n)}</option>`).join("");
   const email = p.columns.find((c) => c.type === "email")?.name;
-  dedupeSelect.innerHTML =
-    names.map((n) => `<option${n === email ? " selected" : ""}>${esc(n)}</option>`).join("") +
-    `<option value=""${email ? "" : " selected"}>Only remove exact copies</option>`;
+
+  sortSelect.innerHTML = options(names, surname);
+  dedupeSelect.innerHTML = `${options(names, email)}<option value=""${email ? "" : " selected"}>Only remove exact copies</option>`;
 }
 
 goButton.addEventListener("click", async () => {
-  goButton.disabled = true;
-  goButton.textContent = "Tidying…";
-  const options: TidyOptions = {
-    sheet: state.sheet,
+  if (!file) return;
+  const current = file;
+  errorBox.textContent = "";
+  const choices: TidyOptions = {
+    sheet,
     sort: [`${sortSelect.value}:${sortDir.value}`],
     dedupe_on: dedupeSelect.value,
     day_first: datesUk.checked,
-    types: chosenTypes(),
+    types: changedTypes(),
   };
-  const { result, xlsx } = await ask("tidy", options);
-  goButton.disabled = false;
-  goButton.textContent = "Tidy my spreadsheet";
-  if (!result.ok || !xlsx) {
-    $("file-error").textContent = result.ok ? "The tidied file didn't come back. Please try again." : result.error;
-    $("file-error").scrollIntoView({ block: "center" });
-    return;
-  }
+  const { result, xlsx } = await busy(goButton, "Tidying…", () => engine.tidy(current, choices));
+  if (!result.ok) return showError(result.error);
+  if (!xlsx) return showError("The tidy file didn't come back. Please try again.");
   renderResults(result, xlsx);
 });
 
 // ---------------------------------------------------------------- step 4: results
-const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
 function renderResults(r: TidySummary, xlsx: ArrayBuffer): void {
-  if (state.download) URL.revokeObjectURL(state.download);
-  state.download = URL.createObjectURL(new Blob([xlsx], { type: XLSX_TYPE }));
-  const link = $<HTMLAnchorElement>("download");
-  link.href = state.download;
-  link.download = r.file_name;
-  link.textContent = `Download ${r.file_name}`;
+  if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+  downloadUrl = URL.createObjectURL(new Blob([xlsx], { type: XLSX_TYPE }));
+  downloadLink.href = downloadUrl;
+  downloadLink.download = r.file_name;
+  downloadLink.textContent = `Download ${r.file_name}`;
 
+  const toCheck = r.needs_check.length;
   const stats: [label: string, value: number, cls?: string][] = [
     ["Rows in", r.rows_in],
     ["Rows out", r.rows_out],
     ["Duplicates removed", r.duplicates],
     ["Values tidied", r.changes],
-    ["Need checking", r.needs_check.length, r.needs_check.length ? "warn" : ""],
+    ["Need checking", toCheck, toCheck ? "warn" : ""],
   ];
-  $("stats").innerHTML = stats.map(([k, v, cls]) => `<div class="${cls ?? ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  $("stats").innerHTML = stats
+    .map(([label, value, cls]) => `<div class="${cls ?? ""}"><dt>${label}</dt><dd>${value}</dd></div>`)
+    .join("");
 
-  const checks = $("checks");
-  checks.className = "checks";
-  checks.innerHTML = r.needs_check.length
-    ? `<h3>Please check these ${r.needs_check.length} values</h3>
+  const rows = r.needs_check
+    .map(
+      (c) =>
+        `<tr><td data-l="Row">${c.row}</td><td data-l="Column">${esc(c.column)}</td>` +
+        `<td class="v" data-l="Value">${esc(c.value)}</td><td data-l="Why">${esc(c.problem)}</td></tr>`,
+    )
+    .join("");
+  $("checks").innerHTML = toCheck
+    ? `<h3>Please check these ${toCheck} values</h3>
        <p class="hint">They couldn't be fixed safely, so they were left as they were and are highlighted in the file.</p>
-       <div class="scroll"><table><thead><tr><th>Row</th><th>Column</th><th>Value</th><th>Why</th></tr></thead><tbody>
-       ${r.needs_check
-         .map(
-           (c) =>
-             `<tr><td data-l="Row">${c.row}</td><td data-l="Column">${esc(c.column)}</td><td class="v" data-l="Value">${esc(c.value)}</td><td data-l="Why">${esc(c.problem)}</td></tr>`,
-         )
-         .join("")}
-       </tbody></table></div>`
+       <div class="scroll"><table><thead><tr><th>Row</th><th>Column</th><th>Value</th><th>Why</th></tr></thead>
+       <tbody>${rows}</tbody></table></div>`
     : `<h3>Nothing needs checking</h3><p class="hint">Every value was either fine or fixed.</p>`;
 
-  const step4 = $("step4");
   step4.hidden = false;
   step4.focus();
-  step4.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  step4.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
 }
 
 $("again").addEventListener("click", () => {
-  hide("step2", "step3", "step4", "file-name");
+  hide("step2", "step3", "step4", "file-name", "sheet-pick");
   fileInput.value = "";
+  file = null;
   window.scrollTo({ top: 0 });
   fileInput.focus();
 });

@@ -16,16 +16,18 @@ histories, booking sheets.
 
 ## Use it in your browser
 
-**[Open Spreadsheet tidy](https://lewis-allen-2001.github.io/spreadsheet-tidy/)**: drop in a file, check the columns,
-press Tidy, and download the result. There's nothing to install, and **your file never leaves your computer**: the
-same Python code runs inside your browser with [Pyodide](https://pyodide.org), so nothing is uploaded anywhere.
+**[Open Spreadsheet tidy](https://lewis-allen-2001.github.io/spreadsheet-tidy/)**: drop in your own file or try the
+sample, check the columns, press Tidy, and download the result. There's nothing to install, and **your file never
+leaves your computer**: the same Python code runs inside your browser with [Pyodide](https://pyodide.org), so nothing
+is uploaded anywhere.
 
-1. **Choose your spreadsheet:** drag it in, browse for it, or try the sample file
+1. **Choose a spreadsheet:** drag it in, browse for your own, or try the sample (pick the sheet if there's more than one)
 2. **Check the columns:** each column's type (Email, UK phone, Date…) is guessed, and you can change any that's wrong
 3. **Choose how to tidy it:** sort order, how to spot repeated customers, and UK or US dates
 4. **Download** the tidy workbook, with anything that needs checking listed on screen
 
-The first visit takes around 10 seconds to load the Python engine; after that it's quick.
+The first visit takes around 10 seconds to load the Python engine; after that it's quick. Want something like this
+built around your own spreadsheets? [Get in touch](https://lewis-allen-2001.github.io/portfolio/hire/).
 
 ## What it fixes
 
@@ -115,26 +117,34 @@ CSV output, plus the functions the web page uses (preview, type overrides, frien
 
 ## The web version
 
-The page lives in `web/` and is written in TypeScript (`web/src/`). `worker.ts` loads Pyodide and runs `tidy.py` in a
-background worker, so the page stays responsive; `messages.d.ts` types everything the page and the worker send each
-other, and what `tidy.py` sends back. `openpyxl` isn't part of Pyodide, so its wheels are shipped in `web/wheels/`. To try it locally:
+The page lives in `web/` and is written in TypeScript (`web/src/`):
+
+- `app.ts` runs the page, `dom.ts` has small page helpers, and `engine.ts` talks to the worker.
+- `worker.ts` loads Pyodide in a background worker, so the page never freezes.
+- `engine.py` is the Python glue between the worker and `tidy.py`.
+- `messages.d.ts` types everything the page and the worker send each other, and what `tidy.py` sends back.
+- `openpyxl` isn't part of Pyodide, so its wheels are shipped in `web/wheels/`.
 
 ```bash
-npm install          # once: installs TypeScript
-npm run build        # compiles the TypeScript and assembles _site/ with tidy.py and the sample file
-npm run serve        # then open http://localhost:8000
+npm install          # once: installs TypeScript, Biome and html-validate
+npm run build        # compiles the TypeScript and assembles _site/
+npm run serve        # then open http://127.0.0.1:8000
+npm run check        # type-checks, lints the TypeScript (Biome) and validates the HTML
+npm run format       # tidies the TypeScript formatting
 ```
 
-`npm run check` type-checks without building; the Tests workflow does this on every push. Publishing to GitHub Pages
-(`.github/workflows/pages.yml`) is run by hand from the Actions tab for now.
+The Python is linted and formatted with [ruff](https://docs.astral.sh/ruff/) (`ruff check .` and `ruff format .`).
+The Tests workflow runs all of these on every push. Publishing to GitHub Pages (`.github/workflows/pages.yml`) is run
+by hand from the Actions tab for now.
 
 ## Files
 
 ```
 tidy.py                  the tool (one file, easy to hand over), used by both the command line and the web page
-web/                     the in-browser version (index.html, style.css, wheels/, src/*.ts, tsconfig files)
+web/                     the in-browser version (index.html, style.css, engine.py, wheels/, src/*.ts, tsconfig files)
 scripts/build_site.mjs   copies the page into _site/ (npm run build also compiles the TypeScript)
-package.json             the web version's build scripts
+package.json             the web version's build and check scripts
+biome.json, .htmlvalidate.json, ruff.toml   lint settings
 samples/make_sample.py   builds the messy sample workbook
 samples/customers_messy.xlsx
 tests/test_tidy.py

@@ -2,5 +2,5 @@
   // The page: runs in the browser window.
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"] },
-  "files": ["src/app.ts", "src/messages.d.ts"]
+  "files": ["src/app.ts", "src/dom.ts", "src/engine.ts", "src/messages.d.ts"]
 }

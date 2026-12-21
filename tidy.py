@@ -64,8 +64,16 @@ NOT_PERSON = ("company", "business", "product", "item", "file", "user")
 
 
 # The column types a person can pick from in the web page (label shown → internal name).
-KIND_LABELS = {"text": "Text", "name": "Name", "email": "Email", "phone": "UK phone", "postcode": "Postcode",
-               "date": "Date", "money": "Money (£)", "yesno": "Yes / no"}
+KIND_LABELS = {
+    "text": "Text",
+    "name": "Name",
+    "email": "Email",
+    "phone": "UK phone",
+    "postcode": "Postcode",
+    "date": "Date",
+    "money": "Money (£)",
+    "yesno": "Yes / no",
+}
 
 
 def guess_type(header: str, values: list[str]) -> str:
@@ -168,7 +176,9 @@ def make_date_fixer(day_first: bool):
             return (datetime(1899, 12, 30) + timedelta(days=int(float(s)))).date(), None
         iso = re.fullmatch(r"\d{4}-\d{1,2}-\d{1,2}(?:[ T].*)?", s) is not None  # 2024-12-01 is always year-month-day
         try:
-            d = dateparser.parse(s, dayfirst=day_first and not iso, yearfirst=iso, fuzzy=False, default=datetime(2000, 1, 1))
+            d = dateparser.parse(
+                s, dayfirst=day_first and not iso, yearfirst=iso, fuzzy=False, default=datetime(2000, 1, 1)
+            )
         except (ValueError, OverflowError):
             return s, "Couldn't read this as a date"
         if not 1900 <= d.year <= datetime.now().year + 5:
@@ -180,7 +190,7 @@ def make_date_fixer(day_first: bool):
 
 def fix_money(v: str):
     s = v.strip().replace(" ", "")
-    negative = s.startswith("(") and s.endswith(")") or s.startswith("-") or "-" in s[:3]
+    negative = (s.startswith("(") and s.endswith(")")) or s.startswith("-") or "-" in s[:3]
     s = re.sub(r"[£$€,()\-]", "", s).removesuffix("gbp").removesuffix("GBP")
     try:
         amount = round(float(s), 2)
@@ -286,22 +296,26 @@ def load_table(source: Source, name: str, sheet: str | None = None) -> Table:
         col = col or f"Column {i + 1}"
         seen[col] = seen.get(col, 0) + 1
         headers[i] = col if seen[col] == 1 else f"{col} ({seen[col]})"
-    body = grid[h + 1:]
+    body = grid[h + 1 :]
     return Table(headers, grid[h], body, list(range(h + 2, h + 2 + len(body))), h + 1)
 
 
 def preview(source: Source, name: str, sheet: str | None = None, rows: int = 5) -> dict:
     """What the web page shows before tidying: columns, guessed types and the first few rows."""
     t = load_table(source, name, sheet)
+
     def filled(v: str) -> bool:
         return v.strip().lower() not in BLANKS
+
     cols = [i for i, c in enumerate(t.headers) if any(filled(r[i]) for r in t.body if i < len(r))]
     data_rows = [r for r in t.body if any(filled(c) for c in r)]
     return {
         "sheets": sheet_names(source, name),
         "header_row": t.header_row,
         "row_count": len(data_rows),
-        "columns": [{"name": t.headers[i], "type": guess_type(t.headers[i], [r[i] for r in t.body if i < len(r)])} for i in cols],
+        "columns": [
+            {"name": t.headers[i], "type": guess_type(t.headers[i], [r[i] for r in t.body if i < len(r)])} for i in cols
+        ],
         "rows": [[r[i] if i < len(r) else "" for i in cols] for r in data_rows[:rows]],
     }
 
@@ -327,16 +341,23 @@ def find_header(grid: list[list[str]]) -> int:
     return 0
 
 
-def tidy(source: Source, sheet: str | None = None, sort: list[str] | None = None,
-         dedupe_on: str | None = None, day_first: bool = True, *, name: str | None = None,
-         types: dict[str, str] | None = None) -> tuple[pd.DataFrame, Report]:
+def tidy(
+    source: Source,
+    sheet: str | None = None,
+    sort: list[str] | None = None,
+    dedupe_on: str | None = None,
+    day_first: bool = True,
+    *,
+    name: str | None = None,
+    types: dict[str, str] | None = None,
+) -> tuple[pd.DataFrame, Report]:
     """Tidy a file. `source` is a path, or the file's bytes with `name` given.
     `types` overrides the guessed type of any column, e.g. {"Mobile": "phone"}."""
     name = name or (source.name if isinstance(source, Path) else "upload.csv")
     report = Report(source=name)
     t = load_table(source, name, sheet)
     report.header_row = t.header_row
-    for before, after in zip(t.raw_headers, t.headers):
+    for before, after in zip(t.raw_headers, t.headers, strict=True):
         if before.strip() and before.strip() != after:
             report.changes.append(Change(t.header_row, "(heading)", before, after, "Heading tidied"))
     headers, body, file_rows = t.headers, t.body, t.file_rows
@@ -358,8 +379,14 @@ def tidy(source: Source, sheet: str | None = None, sort: list[str] | None = None
     df = df[keep].copy()
 
     fixers = {
-        "text": fix_text, "name": fix_name, "email": fix_email, "phone": fix_phone,
-        "postcode": fix_postcode, "date": make_date_fixer(day_first), "money": fix_money, "yesno": fix_yesno,
+        "text": fix_text,
+        "name": fix_name,
+        "email": fix_email,
+        "phone": fix_phone,
+        "postcode": fix_postcode,
+        "date": make_date_fixer(day_first),
+        "money": fix_money,
+        "yesno": fix_yesno,
     }
 
     types = types or {}
@@ -373,7 +400,7 @@ def tidy(source: Source, sheet: str | None = None, sort: list[str] | None = None
         report.column_types[col] = kind
         fixer = fixers[kind]
         new_values = []
-        for row_no, v in zip(df["_row"], df[col]):
+        for row_no, v in zip(df["_row"], df[col], strict=True):
             if blank(v):
                 if v.strip():
                     report.changes.append(Change(row_no, col, v, "", "Placeholder removed"))
@@ -384,7 +411,11 @@ def tidy(source: Source, sheet: str | None = None, sort: list[str] | None = None
                 report.changes.append(Change(row_no, col, v, v.strip(), problem, needs_check=True))
             elif display(new, kind) != v:
                 shown = display(new, kind)
-                note = "Extra spaces removed" if shown == re.sub(r"\s+", " ", v).strip() else f"Tidied ({kind_label(kind)})"
+                note = (
+                    "Extra spaces removed"
+                    if shown == re.sub(r"\s+", " ", v).strip()
+                    else f"Tidied ({kind_label(kind)})"
+                )
                 report.changes.append(Change(row_no, col, v, shown, note))
             new_values.append(new)
         df[col] = new_values
@@ -412,8 +443,15 @@ def tidy(source: Source, sheet: str | None = None, sort: list[str] | None = None
         repeat = ordered.duplicated(subset=[key], keep="first")
         for _, r in ordered[repeat].iterrows():
             kept = ordered[(ordered[key] == r[key]) & ~repeat]["_row"].iloc[0]
-            report.changes.append(Change(int(r["_row"]), key, display(r[key]), "",
-                                         f"Duplicate {key.lower()} removed (kept row {int(kept)}, which had more filled in)"))
+            report.changes.append(
+                Change(
+                    int(r["_row"]),
+                    key,
+                    display(r[key]),
+                    "",
+                    f"Duplicate {key.lower()} removed (kept row {int(kept)}, which had more filled in)",
+                )
+            )
         report.key_duplicates = int(repeat.sum())
         df = pd.concat([ordered[~repeat], df[~has_key]]).drop(columns="_filled")
 
@@ -480,8 +518,16 @@ def display(v, kind: str = "") -> str:
 
 
 def kind_label(kind: str) -> str:
-    return {"name": "name", "email": "email", "phone": "phone number", "postcode": "postcode", "date": "date",
-            "money": "amount", "yesno": "yes/no", "text": "text"}[kind]
+    return {
+        "name": "name",
+        "email": "email",
+        "phone": "phone number",
+        "postcode": "postcode",
+        "date": "date",
+        "money": "amount",
+        "yesno": "yes/no",
+        "text": "text",
+    }[kind]
 
 
 # ---------------------------------------------------------------- output
@@ -574,8 +620,15 @@ def write_table(ws, headers, rows) -> None:
         ws.column_dimensions[get_column_letter(i)].width = min(max(10, width + 2), 50)
 
 
-def tidy_bytes(data: bytes, name: str, sheet: str | None = None, sort: list[str] | None = None,
-               dedupe_on: str | None = None, day_first: bool = True, types: dict[str, str] | None = None) -> dict:
+def tidy_bytes(
+    data: bytes,
+    name: str,
+    sheet: str | None = None,
+    sort: list[str] | None = None,
+    dedupe_on: str | None = None,
+    day_first: bool = True,
+    types: dict[str, str] | None = None,
+) -> dict:
     """For the web page: tidy an uploaded file and return the workbook plus a summary to show."""
     df, report = tidy(data, sheet, sort, dedupe_on, day_first, name=name, types=types)
     buf = io.BytesIO()
@@ -603,8 +656,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("input", type=Path, help="CSV or Excel file to tidy")
     ap.add_argument("-o", "--output", type=Path, help="where to save (default: <input>_tidy.xlsx)")
     ap.add_argument("--sheet", help="sheet name, for Excel files with more than one")
-    ap.add_argument("--sort", action="append", metavar='"COLUMN[:desc]"',
-                    help="sort by this column (repeat for tie-breaks); add :desc for highest/Z first")
+    ap.add_argument(
+        "--sort",
+        action="append",
+        metavar='"COLUMN[:desc]"',
+        help="sort by this column (repeat for tie-breaks); add :desc for highest/Z first",
+    )
     ap.add_argument("--dedupe-on", metavar="COLUMN", help="column that identifies a record (default: the email column)")
     ap.add_argument("--us-dates", action="store_true", help="read 03/04/2025 as 4 March (default: UK, 3 April)")
     args = ap.parse_args(argv)
@@ -621,14 +678,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if out.suffix.lower() == ".csv":
         data = df.drop(columns="_row")
-        data.apply(lambda col: col.map(lambda v: display(v, report.column_types.get(col.name, "")))).to_csv(out, index=False, encoding="utf-8-sig")  # BOM so Excel on Windows shows £ correctly
+        data.apply(lambda col: col.map(lambda v: display(v, report.column_types.get(col.name, "")))).to_csv(
+            out, index=False, encoding="utf-8-sig"
+        )  # BOM so Excel on Windows shows £ correctly
     else:
         write_excel(df, report, out)
 
     needs = sum(c.needs_check for c in report.changes)
     print(f"Tidied {report.source}: {report.rows_in} rows in, {report.rows_out} rows out")
-    print(f"  {report.empty_rows} empty rows, {report.exact_duplicates} exact duplicates and "
-          f"{report.key_duplicates} repeated {report.dedupe_key or 'records'} removed")
+    print(
+        f"  {report.empty_rows} empty rows, {report.exact_duplicates} exact duplicates and "
+        f"{report.key_duplicates} repeated {report.dedupe_key or 'records'} removed"
+    )
     print(f"  {sum(not c.needs_check for c in report.changes)} changes made, {needs} values need checking")
     print(f"  sorted by {'; '.join(report.sorted_by)}")
     print(f"Saved {out}" + (" (see the Changes sheet for every edit)" if out.suffix.lower() != ".csv" else ""))

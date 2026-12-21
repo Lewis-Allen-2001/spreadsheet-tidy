@@ -1,0 +1,7 @@
+{
+  "extends": ["html-validate:recommended", "html-validate:a11y"],
+  "rules": {
+    "void-style": ["error", { "style": "omit" }],
+    "no-inline-style": "error"
+  }
+}
