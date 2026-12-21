@@ -1,9 +1,11 @@
 # Publishes the in-browser version to GitHub Pages: https://lewis-allen-2001.github.io/spreadsheet-tidy/
 name: Deploy web version
 
+# Manual only for now: run it from the Actions tab when you're ready to go live.
+# To deploy on every push to main again, add back:
+#   push:
+#     branches: [main]
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
