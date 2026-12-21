@@ -29,7 +29,12 @@ jobs:
       # Don't publish if the tidy engine itself is broken.
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q
-      - run: ./scripts/build_site.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

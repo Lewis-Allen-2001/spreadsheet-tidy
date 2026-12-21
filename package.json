@@ -1,0 +1,14 @@
+{
+  "name": "spreadsheet-tidy-web",
+  "private": true,
+  "description": "The in-browser version of spreadsheet tidy (TypeScript, built into _site/).",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build_site.mjs && tsc -p web/tsconfig.app.json && tsc -p web/tsconfig.worker.json",
+    "check": "tsc -p web/tsconfig.app.json --noEmit && tsc -p web/tsconfig.worker.json --noEmit",
+    "serve": "python -m http.server -d _site 8000"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

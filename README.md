@@ -115,22 +115,26 @@ CSV output, plus the functions the web page uses (preview, type overrides, frien
 
 ## The web version
 
-The page lives in `web/`. `worker.js` loads Pyodide and runs `tidy.py` in a background worker, so the page stays
-responsive. `openpyxl` isn't part of Pyodide, so its wheels are shipped in `web/wheels/`. To try it locally:
+The page lives in `web/` and is written in TypeScript (`web/src/`). `worker.ts` loads Pyodide and runs `tidy.py` in a
+background worker, so the page stays responsive; `messages.d.ts` types everything the page and the worker send each
+other, and what `tidy.py` sends back. `openpyxl` isn't part of Pyodide, so its wheels are shipped in `web/wheels/`. To try it locally:
 
 ```bash
-./scripts/build_site.sh                 # assembles _site/ from web/, tidy.py and the sample file
-python -m http.server -d _site 8000     # then open http://localhost:8000
+npm install          # once: installs TypeScript
+npm run build        # compiles the TypeScript and assembles _site/ with tidy.py and the sample file
+npm run serve        # then open http://localhost:8000
 ```
 
-Every push to `main` runs the tests and publishes `_site/` to GitHub Pages (`.github/workflows/pages.yml`).
+`npm run check` type-checks without building; the Tests workflow does this on every push. Publishing to GitHub Pages
+(`.github/workflows/pages.yml`) is run by hand from the Actions tab for now.
 
 ## Files
 
 ```
 tidy.py                  the tool (one file, easy to hand over), used by both the command line and the web page
-web/                     the in-browser version (index.html, app.js, worker.js, style.css, wheels/)
-scripts/build_site.sh    builds the web version into _site/
+web/                     the in-browser version (index.html, style.css, wheels/, src/*.ts, tsconfig files)
+scripts/build_site.mjs   copies the page into _site/ (npm run build also compiles the TypeScript)
+package.json             the web version's build scripts
 samples/make_sample.py   builds the messy sample workbook
 samples/customers_messy.xlsx
 tests/test_tidy.py
