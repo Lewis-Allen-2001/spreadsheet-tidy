@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import io
 import re
 import sys
 from dataclasses import dataclass, field
@@ -33,6 +34,11 @@ from dateutil import parser as dateparser
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+
+class TidyError(ValueError):
+    """A problem with the input that the person can fix (shown to them as-is)."""
+
 
 # ---------------------------------------------------------------- column types
 
@@ -55,6 +61,11 @@ HEADER_HINTS = [
 ]
 # Name-like headers that are not people's names, so their capitals are left alone.
 NOT_PERSON = ("company", "business", "product", "item", "file", "user")
+
+
+# The column types a person can pick from in the web page (label shown → internal name).
+KIND_LABELS = {"text": "Text", "name": "Name", "email": "Email", "phone": "UK phone", "postcode": "Postcode",
+               "date": "Date", "money": "Money (£)", "yesno": "Yes / no"}
 
 
 def guess_type(header: str, values: list[str]) -> str:
@@ -216,15 +227,83 @@ class Report:
     changes: list[Change] = field(default_factory=list)
 
 
-def read_table(path: Path, sheet: str | None) -> pd.DataFrame:
-    if path.suffix.lower() in (".xlsx", ".xlsm", ".xls"):
-        return pd.read_excel(path, sheet_name=sheet or 0, header=None, dtype=object)
+Source = Path | bytes  # a file on disk, or an uploaded file's contents
+
+
+def is_excel(name: str) -> bool:
+    return Path(name).suffix.lower() in (".xlsx", ".xlsm")
+
+
+def sheet_names(source: Source, name: str) -> list[str]:
+    """Sheet names of an Excel file (empty for CSV)."""
+    if not is_excel(name):
+        return []
+    with pd.ExcelFile(io.BytesIO(source) if isinstance(source, bytes) else source) as xl:
+        return [str(s) for s in xl.sheet_names]
+
+
+def read_table(source: Source, name: str, sheet: str | None) -> pd.DataFrame:
+    suffix = Path(name).suffix.lower()
+    if suffix not in (".xlsx", ".xlsm", ".csv", ".txt"):
+        raise TidyError(f"{name} isn't a spreadsheet this tool can read. Use a .xlsx or .csv file.")
+    data = io.BytesIO(source) if isinstance(source, bytes) else source
+    if is_excel(name):
+        try:
+            return pd.read_excel(data, sheet_name=sheet or 0, header=None, dtype=object)
+        except ValueError as e:
+            raise TidyError(f"Couldn't open {name} as an Excel file: {e}") from e
     for enc in ("utf-8-sig", "cp1252"):  # Excel's own CSVs are often cp1252 on Windows
         try:
-            return pd.read_csv(path, header=None, dtype=str, keep_default_na=False, encoding=enc)
+            if isinstance(data, io.BytesIO):
+                data.seek(0)
+            return pd.read_csv(data, header=None, dtype=str, keep_default_na=False, encoding=enc)
         except UnicodeDecodeError:
             continue
-    raise SystemExit(f"Couldn't read {path}: unknown text encoding")
+        except pd.errors.EmptyDataError as e:
+            raise TidyError(f"{name} is empty.") from e
+    raise TidyError(f"Couldn't read {name}: unknown text encoding")
+
+
+@dataclass
+class Table:
+    headers: list[str]
+    raw_headers: list[str]
+    body: list[list[str]]
+    file_rows: list[int]
+    header_row: int  # 1-based
+
+
+def load_table(source: Source, name: str, sheet: str | None = None) -> Table:
+    """Read the file, find the real header row and give every column a unique name."""
+    raw = read_table(source, name, sheet)
+    grid = [[as_text(v) for v in row] for row in raw.itertuples(index=False)]
+    if not grid or not any(c.strip() for r in grid for c in r):
+        raise TidyError(f"{name} is empty.")
+    h = find_header(grid)
+    headers = [tidy_heading(c) for c in grid[h]]
+    seen: dict[str, int] = {}
+    for i, col in enumerate(headers):  # name unnamed columns, and make repeats unique so nothing is merged
+        col = col or f"Column {i + 1}"
+        seen[col] = seen.get(col, 0) + 1
+        headers[i] = col if seen[col] == 1 else f"{col} ({seen[col]})"
+    body = grid[h + 1:]
+    return Table(headers, grid[h], body, list(range(h + 2, h + 2 + len(body))), h + 1)
+
+
+def preview(source: Source, name: str, sheet: str | None = None, rows: int = 5) -> dict:
+    """What the web page shows before tidying: columns, guessed types and the first few rows."""
+    t = load_table(source, name, sheet)
+    def filled(v: str) -> bool:
+        return v.strip().lower() not in BLANKS
+    cols = [i for i, c in enumerate(t.headers) if any(filled(r[i]) for r in t.body if i < len(r))]
+    data_rows = [r for r in t.body if any(filled(c) for c in r)]
+    return {
+        "sheets": sheet_names(source, name),
+        "header_row": t.header_row,
+        "row_count": len(data_rows),
+        "columns": [{"name": t.headers[i], "type": guess_type(t.headers[i], [r[i] for r in t.body if i < len(r)])} for i in cols],
+        "rows": [[r[i] if i < len(r) else "" for i in cols] for r in data_rows[:rows]],
+    }
 
 
 def as_text(v) -> str:
@@ -248,31 +327,22 @@ def find_header(grid: list[list[str]]) -> int:
     return 0
 
 
-def tidy(path: Path, sheet: str | None = None, sort: list[str] | None = None,
-         dedupe_on: str | None = None, day_first: bool = True) -> tuple[pd.DataFrame, Report]:
-    report = Report(source=path.name)
-    raw = read_table(path, sheet)
-    grid = [[as_text(v) for v in row] for row in raw.itertuples(index=False)]
-    if not grid:
-        raise SystemExit("The file is empty.")
+def tidy(source: Source, sheet: str | None = None, sort: list[str] | None = None,
+         dedupe_on: str | None = None, day_first: bool = True, *, name: str | None = None,
+         types: dict[str, str] | None = None) -> tuple[pd.DataFrame, Report]:
+    """Tidy a file. `source` is a path, or the file's bytes with `name` given.
+    `types` overrides the guessed type of any column, e.g. {"Mobile": "phone"}."""
+    name = name or (source.name if isinstance(source, Path) else "upload.csv")
+    report = Report(source=name)
+    t = load_table(source, name, sheet)
+    report.header_row = t.header_row
+    for before, after in zip(t.raw_headers, t.headers):
+        if before.strip() and before.strip() != after:
+            report.changes.append(Change(t.header_row, "(heading)", before, after, "Heading tidied"))
+    headers, body, file_rows = t.headers, t.body, t.file_rows
 
-    h = find_header(grid)
-    report.header_row = h + 1
-    headers = [tidy_heading(c) for c in grid[h]]
-    for before, after in zip(grid[h], headers):
-        if before.strip() and before != after:
-            report.changes.append(Change(h + 1, "(heading)", before, after, "Heading tidied"))
-    body = grid[h + 1:]
-    file_rows = list(range(h + 2, h + 2 + len(body)))  # original row numbers (1-based, header counted)
-
-    # Name unnamed columns and make repeated names unique, so nothing is silently merged.
-    seen: dict[str, int] = {}
-    for i, name in enumerate(headers):
-        name = name or f"Column {i + 1}"
-        seen[name] = seen.get(name, 0) + 1
-        headers[i] = name if seen[name] == 1 else f"{name} ({seen[name]})"
-
-    df = pd.DataFrame(body, columns=headers)
+    width = len(headers)
+    df = pd.DataFrame([(r + [""] * width)[:width] for r in body], columns=headers)
     df.insert(0, "_row", file_rows)
     report.rows_in = len(df)
 
@@ -292,8 +362,14 @@ def tidy(path: Path, sheet: str | None = None, sort: list[str] | None = None,
         "postcode": fix_postcode, "date": make_date_fixer(day_first), "money": fix_money, "yesno": fix_yesno,
     }
 
+    types = types or {}
+    for wanted, kind in types.items():
+        if wanted not in cols:
+            raise TidyError(f'No column called "{wanted}". Columns are: {", ".join(cols)}')
+        if kind not in KIND_LABELS:
+            raise TidyError(f'Unknown column type "{kind}". Use one of: {", ".join(KIND_LABELS)}')
     for col in cols:
-        kind = guess_type(col, list(df[col]))
+        kind = types.get(col) or guess_type(col, list(df[col]))
         report.column_types[col] = kind
         fixer = fixers[kind]
         new_values = []
@@ -324,10 +400,11 @@ def tidy(path: Path, sheet: str | None = None, sort: list[str] | None = None,
     report.exact_duplicates = int(dupes.sum())
     df = df[~dupes]
 
-    key = dedupe_on or next((c for c in cols if report.column_types[c] == "email"), None)
+    # dedupe_on: a column name, None to use the email column if there is one, or "" to only remove exact copies.
+    key = dedupe_on if dedupe_on is not None else next((c for c in cols if report.column_types[c] == "email"), None)
     if key:
         if key not in df.columns:
-            raise SystemExit(f'--dedupe-on: no column called "{key}". Columns are: {", ".join(cols)}')
+            raise TidyError(f'No column called "{key}" to find duplicates by. Columns are: {", ".join(cols)}')
         report.dedupe_key = key
         df = df.assign(_filled=df[data_cols].notna().sum(axis=1))
         has_key = df[key].notna()
@@ -344,10 +421,10 @@ def tidy(path: Path, sheet: str | None = None, sort: list[str] | None = None,
     sort = sort or [default_sort(cols, report.column_types)]
     by, ascending = [], []
     for s in sort:
-        name, _, direction = s.partition(":")
-        match = next((c for c in cols if c.lower() == name.strip().lower()), None)
+        sort_col, _, direction = s.partition(":")
+        match = next((c for c in cols if c.lower() == sort_col.strip().lower()), None)
         if not match:
-            raise SystemExit(f'--sort: no column called "{name}". Columns are: {", ".join(cols)}')
+            raise TidyError(f'No column called "{sort_col}" to sort by. Columns are: {", ".join(cols)}')
         by.append(match)
         ascending.append(direction.strip().lower() not in ("desc", "descending", "z-a"))
         report.sorted_by.append(f"{match} ({'A to Z / lowest first' if ascending[-1] else 'Z to A / highest first'})")
@@ -414,7 +491,7 @@ HEAD_FONT = Font(bold=True, color="FFFFFF")
 CHECK_FILL = PatternFill("solid", fgColor="FFF2CC")
 
 
-def write_excel(df: pd.DataFrame, report: Report, out: Path) -> None:
+def write_excel(df: pd.DataFrame, report: Report, out: Path | io.BytesIO) -> None:
     wb = Workbook()
     ws = wb.active
     ws.title = "Clean data"
@@ -497,6 +574,27 @@ def write_table(ws, headers, rows) -> None:
         ws.column_dimensions[get_column_letter(i)].width = min(max(10, width + 2), 50)
 
 
+def tidy_bytes(data: bytes, name: str, sheet: str | None = None, sort: list[str] | None = None,
+               dedupe_on: str | None = None, day_first: bool = True, types: dict[str, str] | None = None) -> dict:
+    """For the web page: tidy an uploaded file and return the workbook plus a summary to show."""
+    df, report = tidy(data, sheet, sort, dedupe_on, day_first, name=name, types=types)
+    buf = io.BytesIO()
+    write_excel(df, report, buf)
+    checks = [c for c in report.changes if c.needs_check]
+    return {
+        "xlsx": buf.getvalue(),
+        "file_name": Path(name).stem + "_tidy.xlsx",
+        "rows_in": report.rows_in,
+        "rows_out": report.rows_out,
+        "empty_rows": report.empty_rows,
+        "duplicates": report.exact_duplicates + report.key_duplicates,
+        "changes": sum(not c.needs_check for c in report.changes),
+        "sorted_by": report.sorted_by,
+        "needs_check": [{"row": c.row, "column": c.column, "value": c.before, "problem": c.note} for c in checks],
+        "column_types": {c: kind_label(k) for c, k in report.column_types.items()},
+    }
+
+
 # ---------------------------------------------------------------- command line
 
 
@@ -515,7 +613,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Can't find {args.input}", file=sys.stderr)
         return 1
     out = args.output or args.input.with_name(args.input.stem + "_tidy.xlsx")
-    df, report = tidy(args.input, args.sheet, args.sort, args.dedupe_on, day_first=not args.us_dates)
+    try:
+        df, report = tidy(args.input, args.sheet, args.sort, args.dedupe_on, day_first=not args.us_dates)
+    except TidyError as e:
+        print(e, file=sys.stderr)
+        return 1
 
     if out.suffix.lower() == ".csv":
         data = df.drop(columns="_row")

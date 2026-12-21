@@ -158,7 +158,7 @@ def test_sort_descending_and_mixed_types(sample_result):
 
 
 def test_unknown_sort_column_explains():
-    with pytest.raises(SystemExit, match="no column called"):
+    with pytest.raises(tidy.TidyError, match="No column called"):
         tidy.tidy(SAMPLE, sort=["Favourite cake"])
 
 
@@ -189,3 +189,49 @@ def test_csv_in_and_out(tmp_path):
     assert [r["Customer"] for r in rows] == ["Ann Lee", "Bob Kay"]
     assert rows[0]["Amount"] == "£10.00" and rows[0]["Order date"] == "01/02/2025"
     assert list(rows[0]) == ["Order id", "Customer", "Email", "Order date", "Amount"]
+
+
+# ---------------------------------------------------------------- web page functions
+
+
+def test_preview_from_bytes():
+    p = tidy.preview(SAMPLE.read_bytes(), SAMPLE.name)
+    assert p["sheets"] == ["Customers"] and p["header_row"] == 3
+    names = [c["name"] for c in p["columns"]]
+    assert names[:3] == ["First name", "Last name", "Email"]
+    assert "Column 5" not in names                      # the empty column is left out
+    assert {c["name"]: c["type"] for c in p["columns"]}["Phone"] == "phone"
+    assert p["row_count"] == 9 and len(p["rows"]) == 5   # rows with data (the blank row is not counted)
+
+
+def test_tidy_bytes_returns_workbook_and_summary():
+    out = tidy.tidy_bytes(SAMPLE.read_bytes(), SAMPLE.name)
+    assert out["file_name"] == "customers_messy_tidy.xlsx"
+    assert (out["rows_in"], out["rows_out"], out["duplicates"]) == (10, 7, 2)
+    assert len(out["needs_check"]) == 7
+    assert out["xlsx"][:2] == b"PK"                      # a real .xlsx (zip) file
+    wb = load_workbook(__import__("io").BytesIO(out["xlsx"]))
+    assert wb.sheetnames == ["Clean data", "Changes", "Summary"]
+
+
+def test_type_override():
+    src = b"Ref,Contact\n07700900123,ann\n"
+    guessed = {c["name"]: c["type"] for c in tidy.preview(src, "x.csv")["columns"]}
+    assert guessed["Ref"] == "text"
+    df, _ = tidy.tidy(src, name="x.csv", types={"Ref": "phone", "Contact": "name"})
+    assert list(df["Ref"]) == ["07700 900123"] and list(df["Contact"]) == ["Ann"]
+
+
+@pytest.mark.parametrize("data, name, message", [
+    (b"", "empty.csv", "empty"),
+    (b"hello", "notes.pdf", "isn't a spreadsheet"),
+    (b"not really excel", "fake.xlsx", "Couldn't open"),
+])
+def test_friendly_errors(data, name, message):
+    with pytest.raises(tidy.TidyError, match=message):
+        tidy.preview(data, name)
+
+
+def test_bad_type_override_explains():
+    with pytest.raises(tidy.TidyError, match="Unknown column type"):
+        tidy.tidy(b"A,B\n1,2\n", name="x.csv", types={"A": "colour"})

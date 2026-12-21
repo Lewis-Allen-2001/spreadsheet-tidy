@@ -4,3 +4,5 @@
 *.bat text eol=crlf
 *.xlsx binary
 *.png binary
+*.sh text eol=lf
+*.whl binary

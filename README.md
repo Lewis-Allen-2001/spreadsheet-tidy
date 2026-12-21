@@ -14,6 +14,19 @@ histories, booking sheets.
 
 *Sample data is fictional: example.com emails and phone numbers from Ofcom's range for drama.*
 
+## Use it in your browser
+
+**[Open Spreadsheet tidy](https://lewis-allen-2001.github.io/spreadsheet-tidy/)**: drop in a file, check the columns,
+press Tidy, and download the result. There's nothing to install, and **your file never leaves your computer**: the
+same Python code runs inside your browser with [Pyodide](https://pyodide.org), so nothing is uploaded anywhere.
+
+1. **Choose your spreadsheet:** drag it in, browse for it, or try the sample file
+2. **Check the columns:** each column's type (Email, UK phone, Date…) is guessed, and you can change any that's wrong
+3. **Choose how to tidy it:** sort order, how to spot repeated customers, and UK or US dates
+4. **Download** the tidy workbook, with anything that needs checking listed on screen
+
+The first visit takes around 10 seconds to load the Python engine; after that it's quick.
+
 ## What it fixes
 
 | Column | What happens | Example |
@@ -96,14 +109,28 @@ pip install pytest
 python -m pytest
 ```
 
-There are 52 tests, covering each fixer (names, emails, UK phone formats, postcodes, UK/US/ISO/Excel dates, money,
+There are 59 tests, covering each fixer (names, emails, UK phone formats, postcodes, UK/US/ISO/Excel dates, money,
 yes/no) and whole-file runs: header detection, duplicates, sorting (including mixed columns), and the Excel and
-CSV output.
+CSV output, plus the functions the web page uses (preview, type overrides, friendly errors).
+
+## The web version
+
+The page lives in `web/`. `worker.js` loads Pyodide and runs `tidy.py` in a background worker, so the page stays
+responsive. `openpyxl` isn't part of Pyodide, so its wheels are shipped in `web/wheels/`. To try it locally:
+
+```bash
+./scripts/build_site.sh                 # assembles _site/ from web/, tidy.py and the sample file
+python -m http.server -d _site 8000     # then open http://localhost:8000
+```
+
+Every push to `main` runs the tests and publishes `_site/` to GitHub Pages (`.github/workflows/pages.yml`).
 
 ## Files
 
 ```
-tidy.py                  the tool (one file, easy to hand over)
+tidy.py                  the tool (one file, easy to hand over), used by both the command line and the web page
+web/                     the in-browser version (index.html, app.js, worker.js, style.css, wheels/)
+scripts/build_site.sh    builds the web version into _site/
 samples/make_sample.py   builds the messy sample workbook
 samples/customers_messy.xlsx
 tests/test_tidy.py
