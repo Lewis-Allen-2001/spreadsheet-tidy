@@ -1,0 +1,6 @@
+{
+  // The background worker that runs Python: it has no page, so it gets the worker types instead of the DOM.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023", "WebWorker"] },
+  "files": ["src/worker.ts", "src/messages.d.ts"]
+}

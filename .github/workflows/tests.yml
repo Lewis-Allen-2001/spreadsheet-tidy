@@ -1,4 +1,4 @@
-# Runs the tests on Windows and Linux every time you push or open a pull request.
+# Runs the Python tests on Windows and Linux, and checks the web version's TypeScript, every time you push or open a pull request.
 name: Tests
 
 on:
@@ -22,3 +22,15 @@ jobs:
       - run: python -m pytest -q
       - name: Run on the sample file
         run: python tidy.py samples/customers_messy.xlsx -o sample_output.xlsx
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type-check and build the web version
+        run: npm run check && npm run build
